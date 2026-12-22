@@ -11,29 +11,26 @@ store in EigenScript. Each is classified:
 
 ---
 
-## F-CBOR-1 — 64-bit byte coding without 64-bit bitwise — CONSTRAINT
+## F-CBOR-1 — preserve signed int64 and float64 through recovery — FIXED (#59)
 
-CBOR arguments can be 64-bit integers, but EigenScript's bitwise operators are
-32-bit. Naively, `n >> 32` for the high bytes of an 8-byte value is unavailable.
+EigenScript 0.49 introduced exact signed 64-bit integers. The old codec sent
+whole numbers above 2^53 − 1 through float64, turning `9007199254740993` into
+`9007199254740992.0`. It also wrote `5.0` as the integer byte `05`.
 
-**Workaround (clean, exact):** do multi-byte coding in pure arithmetic.
-Encoding emits bytes low-to-high with `b = rem % 256; rem = floor(rem / 256)`,
-then reverses for big-endian; decoding accumulates `n = n * 256 + byte`. Every
-intermediate stays below 2^53, so `%`, `floor`, `*`, and `+` are all exact
-integer operations on doubles. No power of 256 is ever materialized (which would
-overflow exact range at 256^7 = 2^56), and no bitwise op is used at all.
+`num_type` distinguishes ints from floats even when they compare equal.
+Integers use major type 0 or 1 with 64-bit shifts and masks. For negative
+values, computing `-1 - v` avoids negating the minimum integer. Finite floats,
+including `5.0` and `-0.0`, use float64. On v0.49.1, `f64_to_bytes` rejects
+NaN and infinities. CBOR integers outside the signed 64-bit range remain
+outside tidelog's value model.
 
-Verified against RFC 8949 Appendix A, including `1000000000000`
-(`1b000000e8d4a51000`, the 8-byte path) and round-trips through `2^53 - 1`.
+On recovery, `buf_get` returns float bytes. Convert the header byte and each
+argument byte to an int before doing arithmetic. Converting only the final
+result would be too late to recover low bits lost during accumulation.
 
-**Boundary noted:** values in `[2^53, 2^64)` (e.g. CBOR's `2^64 - 1` test
-vector) are not exactly representable as doubles and are out of scope for an
-integer codec built on EigenScript numbers. If the store layer ever needs full
-64-bit keys, that becomes a GAP (a true 64-bit/bignum or byte-buffer integer
-type) rather than a constraint — flagged here, not yet needed.
-
-No upstream change required: this is the correct, portable idiom for sub-word
-bit math in EigenScript.
+Existing records decode according to their CBOR types. A log alone cannot
+recover digits already rounded away or distinguish a whole float previously
+written as an integer from an original integer.
 
 ---
 
@@ -63,16 +60,10 @@ missing primitive, which is added to the language rather than worked around.
 
 ## F-CBOR-3 — native boolean type was omitted by the codec — FIXED
 
-On the pinned EigenScript v0.48.0, `type of (1 == 1)` is `"bool"`. The codec's
+On EigenScript v0.48.0, `type of (1 == 1)` is `"bool"`. The codec's
 missing bool branch silently omitted values and could produce malformed CBOR.
 Booleans now encode as CBOR simple `true`/`false` (`0xf5`/`0xf4`) and decode to
 native booleans. Unsupported types throw rather than emitting partial output.
-
-Related guard: a number is encoded as a CBOR integer only when it is a whole
-number within ±(2^53−1). Larger integer-valued numbers (e.g. `1e300`, where
-`floor(v) == v` is still true) exceed exact-integer range and are encoded as
-float64 — routing them to the integer path silently corrupted the low bytes
-(caught by the `1e300` round-trip test).
 
 ---
 

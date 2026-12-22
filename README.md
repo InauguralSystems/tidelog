@@ -19,16 +19,15 @@ a crash and recovery, must reconstruct the same state.
 
 Persistence lands on EigenScript's sharpest edges:
 
-- **Sub-word bit math.** EigenScript's bitwise operators are 32-bit, but binary
-  formats encode 64-bit lengths and integers. tidelog does multi-byte coding in
-  pure division/modulo arithmetic (exact for values < 2^53). See
-  `FINDINGS.md` F-CBOR-1.
+- **Exact integers.** tidelog preserves the full signed 64-bit range, including
+  integers above 2^53 that would round in a double. Even the bytes read from
+  disk arrive as floats, so the decoder converts them to integers before
+  assembling each CBOR argument. See `FINDINGS.md` F-CBOR-1.
 - **NUL and binary data.** Strings are C-terminated, so any byte stream
   containing `0x00` must travel through buffers, not strings — exactly where the
   store layer will live.
-- **Float → raw bytes.** Serializing an IEEE-754 double to its 8 bytes in a
-  language whose numbers are finite doubles is an open question this project
-  intends to answer (or to turn into an upstream primitive request).
+- **Float → raw bytes.** The `f64_to_bytes` and `f64_from_bytes` builtins preserve
+  finite floats as float64, so `5.0` and `5` have distinct encodings.
 
 Every divergence, every nondeterminism leak, every missing primitive is a
 candidate EigenScript finding — fixed upstream where it's a real gap, documented
@@ -39,7 +38,7 @@ where it's a deliberate constraint. `FINDINGS.md` is a primary deliverable.
 1. **Format — CBOR (RFC 8949), deterministic-encoding profile.** One canonical
    byte sequence per value. Oracles: the RFC's Appendix A test vectors
    (external/authoritative) and `decode(encode(x)) == x` (round-trip).
-   - [x] unsigned + negative integers (major 0/1), >32-bit arithmetic path
+   - [x] signed 64-bit integers (major 0/1), shortest encoding
    - [x] byte strings (buffers, NUL-safe) + text strings (str)
    - [x] arrays, maps (deterministic key order), float64, null
    - [x] RFC 8949 Appendix A vectors + round-trip + canonical fixed-point
@@ -47,8 +46,8 @@ where it's a deliberate constraint. `FINDINGS.md` is a primary deliverable.
    `src/store.eigs`: each put/delete appends a length-framed CBOR record; an
    in-memory keydir holds the latest value per key; `store_open` replays the log
    to recover. Crash model: a torn trailing record is discarded, the clean
-   prefix survives. 21 checks (ops, recovery-equivalence, three crash-truncation
-   points, binary/nested values) + cross-process log determinism.
+   prefix survives. Tests cover recovery, three crash-truncation points, binary
+   and nested values, numeric kinds and cross-process log determinism.
 3. **Durable determinism.** ✅ DONE.
    - **Crash-injection sweep** (`test/test_crash_sweep.eigs`): truncate at every
      byte offset across seeded op sequences (874 checks); recovery exactly equals
