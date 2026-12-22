@@ -29,8 +29,8 @@
 OP_PUT is 0
 OP_DEL is 1
 
-# Convert a byte buffer (e.g. from read_bytes_buf) to a list of byte ints so the
-# CBOR decoder, which works over byte lists, can read it.
+# Copy the buffer's byte values into a list. The CBOR decoder converts the
+# float cells to ints when it reads a head or a multi-byte argument.
 define buf_to_list(b) as:
     local out is []
     for i in range of (buf_len of b):

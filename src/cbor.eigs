@@ -10,9 +10,9 @@
 # Value mapping (EigenScript type -> CBOR major type):
 #   null              -> 7 / simple 22 (0xf6)
 #   bool              -> 7 / simple 20/21 (0xf4/0xf5)
-#   num, integer >= 0 -> 0  unsigned integer
-#   num, integer < 0  -> 1  negative integer (-1 - arg)
-#   num, non-integer  -> 7  float64 (0xfb + 8 IEEE-754 bytes)
+#   num, int >= 0     -> 0  unsigned integer
+#   num, int < 0      -> 1  negative integer (-1 - arg)
+#   num, float        -> 7  float64 (0xfb + 8 IEEE-754 bytes)
 #   str               -> 3  text string  (raw UTF-8 bytes)
 #   buffer            -> 2  byte string  (arbitrary bytes, NUL-safe)
 #   list              -> 4  array
@@ -22,37 +22,23 @@
 # NUL travels as a buffer (major 2); native strings (major 3) never contain NUL
 # (they are C-terminated), so they round-trip losslessly through str_from_bytes.
 #
-# Booleans are a distinct EigenScript type and map to CBOR simple false/true.
-# Numbers that happen to be integer-valued (e.g. 2.0) encode as integers — in a
-# value model with no int/float distinction, that is the deterministic choice.
-# EigenScript numbers are finite (no NaN/Inf), sidestepping CBOR float
-# canonicalization entirely.
-#
-# >32-BIT NOTE: a CBOR argument can be 64-bit. EigenScript bitwise is 32-bit, so
-# multi-byte integer coding here uses pure division/modulo arithmetic (exact for
-# values < 2^53). Float bytes use the f64_to_bytes / f64_from_bytes builtins
-# (added upstream for this codec). See FINDINGS.md F-CBOR-1 / F-CBOR-2.
+# Preserve the numeric kind even when the values compare equal (5 and 5.0).
+# The integer path stays in int64 throughout. See FINDINGS.md F-CBOR-1.
 
 # --- low-level byte helpers ----------------------------------------------
 
-# Append the k low-order bytes of n to `out`, big-endian, via repeated div/mod
-# so no power of 256 is ever materialized.
+# Append the k low-order bytes of n to `out`, most significant byte first.
 define cbor_put_be(out, n, k) as:
-    local tmp is []
-    local rem is n
     for i in range of k:
-        append of [tmp, rem % 256]
-        rem is floor of (rem / 256)
-    local j is (len of tmp) - 1
-    loop while j >= 0:
-        append of [out, tmp[j]]
-        j is j - 1
+        local shift is 8 * (k - 1 - i)
+        append of [out, (n >> shift) & 0xff]
 
-# Read k big-endian bytes starting at pos; return the integer value.
+# Disk buffers supply float bytes. Convert each before it can promote the
+# accumulator to float and round an eight-byte argument.
 define cbor_read_be(bytes, pos, k) as:
     local n is 0
     for i in range of k:
-        n is n * 256 + bytes[pos + i]
+        n is n * 256 + (to_int of bytes[pos + i])
     return n
 
 # --- argument (head) coding ----------------------------------------------
@@ -120,18 +106,13 @@ define cbor_sort_pairs(pairs) as:
 
 # --- encoders ------------------------------------------------------------
 
-# Integers are encoded as CBOR major 0/1 only when exactly representable as a
-# whole number (|v| <= 2^53-1). Larger integer-valued numbers (e.g. 1e300) are
-# whole but exceed the exact-integer range, so they go through float64 — encoding
-# them as a CBOR integer would silently corrupt the low bytes.
-CBOR_SAFE_INT is 9007199254740991   # 2^53 - 1
-
 define cbor_encode_num(out, v) as:
-    if (floor of v) == v and v <= CBOR_SAFE_INT and v >= (0 - CBOR_SAFE_INT):
+    if (num_type of v) == "int":
         if v >= 0:
             cbor_put_head of [out, 0, v]
         else:
-            cbor_put_head of [out, 1, (0 - v) - 1]
+            # Negating INT64_MIN first would overflow.
+            cbor_put_head of [out, 1, -1 - v]
     else:
         append of [out, 7 * 32 + 27]          # 0xfb: float64
         local fb is f64_to_bytes of v
@@ -197,8 +178,8 @@ define cbor_encode(value) as:
 
 # Decode one value from `bytes` starting at `pos`. Returns [value, new_pos].
 define cbor_decode_at(bytes, pos) as:
-    local b is bytes[pos]
-    local major is floor of (b / 32)
+    local b is to_int of bytes[pos]
+    local major is b // 32
     local info is b % 32
     pos is pos + 1
 
@@ -227,7 +208,7 @@ define cbor_decode_at(bytes, pos) as:
     if major == 0:
         return [arg, p]
     if major == 1:
-        return [(0 - arg) - 1, p]
+        return [-1 - arg, p]
     if major == 2:                             # byte string -> buffer
         local buf is buffer of arg
         for i in range of arg:

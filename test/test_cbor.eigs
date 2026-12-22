@@ -1,9 +1,8 @@
 # CBOR codec tests — RFC 8949 Appendix A vectors + the round-trip property.
 #
 # Two oracles:
-#   1. External: encode(x) equals the exact bytes the RFC publishes.
-#   2. Internal: decode(encode(x)) == x  (EigenScript == deep-compares lists,
-#      dicts (order-independent), and buffers (content-sensitive)).
+#   1. Compare exact bytes with RFC vectors and tidelog's numeric edge cases.
+#   2. Round-trip values, checking numeric kinds separately from equality.
 
 load_file of "src/cbor.eigs"
 
@@ -30,10 +29,10 @@ define expect_hex(v, want) as:
         FAIL[0] is FAIL[0] + 1
         print of ("FAIL enc " + (str of v) + ": got " + got + " want " + want)
 
-# Oracle 2: round-trip through encode then decode.
+# Oracle 2: equal values and numeric kinds (5 == 5.0 in EigenScript).
 define expect_roundtrip(v) as:
     local back is cbor_decode of cbor_encode of v
-    if back == v:
+    if back == v and (num_type of back) == (num_type of v):
         PASS[0] is PASS[0] + 1
     else:
         FAIL[0] is FAIL[0] + 1
@@ -67,7 +66,15 @@ expect_hex of [0 - 10, "29"]
 expect_hex of [0 - 100, "3863"]
 expect_hex of [0 - 1000, "3903e7"]
 
-# floats (we always emit float64; integer-valued numbers go through the int path)
+# Signed int64 boundaries and the first integer that rounds in float64.
+expect_hex of [9007199254740993, "1b0020000000000001"]
+expect_hex of [9223372036854775807, "1b7fffffffffffffff"]
+# This pin parses the magnitude of -9223372036854775808 as a float.
+expect_hex of [0x8000000000000000, "3b7fffffffffffffff"]
+
+# Floats always use float64, including whole values and signed zero.
+expect_hex of [5.0, "fb4014000000000000"]
+expect_hex of [-0.0, "fb8000000000000000"]
 expect_hex of [1.1, "fb3ff199999999999a"]
 expect_hex of [0 - 4.1, "fbc010666666666666"]
 expect_hex of [3.141592653589793, "fb400921fb54442d18"]
@@ -113,7 +120,9 @@ for v in [0, 1, 23, 24, 255, 65535, 4294967296, 1000000000000, 9007199254740991]
     expect_roundtrip of v
 for v in [0 - 1, 0 - 24, 0 - 256, 0 - 1000000]:
     expect_roundtrip of v
-for v in [1.1, 0 - 2.5, 3.141592653589793, 1.0e300, 1.0e-300, 100000.125]:
+for v in [9007199254740993, -9007199254740993, 9223372036854775807, 0x8000000000000000]:
+    expect_roundtrip of v
+for v in [5.0, -0.0, 1.1, 0 - 2.5, 3.141592653589793, 1.0e300, 1.0e-300, 100000.125]:
     expect_roundtrip of v
 for v in ["", "a", "hello, world", "héllo wörld — UTF-8", "IETF"]:
     expect_roundtrip of v
@@ -137,7 +146,7 @@ define expect_canonical(v) as:
         FAIL[0] is FAIL[0] + 1
         print of ("FAIL canonical " + (str of v) + ": " + (bytes_to_hex of e1) + " != " + (bytes_to_hex of e2))
 
-for v in [42, 0 - 7, 3.14, "mixed", {"z": 1, "a": 2, "m": [3, 4]}, [1, {"k": "v"}, null], {"b": [2, 3], "a": 1}]:
+for v in [42, 0 - 7, 3.14, -0.0, "mixed", {"z": 1, "a": 2, "m": [3, 4]}, [1, {"k": "v"}, null], {"b": [2, 3], "a": 1}]:
     expect_canonical of v
 
 print of ("cbor: " + (str of PASS[0]) + " passed, " + (str of FAIL[0]) + " failed")

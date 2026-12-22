@@ -1,0 +1,1 @@
+- Preserve signed 64-bit integers and whole-valued floats through CBOR encoding and store recovery (#59). Previously rounded values cannot be reconstructed from the log alone.

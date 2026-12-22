@@ -110,15 +110,22 @@ re is store_open of E
 ok of [(store_get of [re, "blob"]) == NUL_VAL, "binary value with NUL round-trips"]
 ok of [(store_get of [re, "doc"]) == {"id": 7, "tags": ["a", "b"], "ratio": 0 - 1.25, "nil": null}, "nested doc round-trips"]
 
-# === F. booleans survive append and recovery with their type intact =========
+# === F. booleans and numeric kinds survive recovery from a disk buffer =====
 F is "/tmp/tidelog_store_f.log"
 reset of F
 sf is store_open of F
 store_put of [sf, "yes", true]
 store_put of [sf, "no", false]
+numbers is [5, 24, 9007199254740993, 9223372036854775807, 0x8000000000000000, 5.0]
+store_put of [sf, "numbers", numbers]
 rf is store_open of F
 ok of [(store_get of [rf, "yes"]) == true and (type of (store_get of [rf, "yes"])) == "bool", "true survives recovery as bool"]
 ok of [(store_get of [rf, "no"]) == false and (type of (store_get of [rf, "no"])) == "bool", "false survives recovery as bool"]
+
+recovered is store_get of [rf, "numbers"]
+for i in range of (len of numbers):
+    same_kind is (num_type of recovered[i]) == (num_type of numbers[i])
+    ok of [same_kind and recovered[i] == numbers[i], f"recovered {numbers[i]} as {recovered[i]}"]
 
 print of ("store: " + (str of PASS[0]) + " passed, " + (str of FAIL[0]) + " failed")
 if FAIL[0] > 0:
