@@ -19,9 +19,10 @@ whole numbers above 2^53 − 1 through float64, turning `9007199254740993` into
 
 `num_type` distinguishes ints from floats even when they compare equal.
 Integers use major type 0 or 1 with 64-bit shifts and masks. For negative
-values, computing `-1 - v` avoids negating the minimum integer. Floats,
-including `5.0` and `-0.0`, use float64. CBOR integers outside the signed
-64-bit range remain outside tidelog's value model.
+values, computing `-1 - v` avoids negating the minimum integer. Finite floats,
+including `5.0` and `-0.0`, use float64. On v0.49.1, `f64_to_bytes` rejects
+NaN and infinities. CBOR integers outside the signed 64-bit range remain
+outside tidelog's value model.
 
 On recovery, `buf_get` returns float bytes. Convert the header byte and each
 argument byte to an int before doing arithmetic. Converting only the final

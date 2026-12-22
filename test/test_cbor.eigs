@@ -72,7 +72,7 @@ expect_hex of [9223372036854775807, "1b7fffffffffffffff"]
 # This pin parses the magnitude of -9223372036854775808 as a float.
 expect_hex of [0x8000000000000000, "3b7fffffffffffffff"]
 
-# Floats always use float64, including whole values and signed zero.
+# Finite floats use float64, including whole values and signed zero.
 expect_hex of [5.0, "fb4014000000000000"]
 expect_hex of [-0.0, "fb8000000000000000"]
 expect_hex of [1.1, "fb3ff199999999999a"]

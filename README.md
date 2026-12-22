@@ -27,7 +27,7 @@ Persistence lands on EigenScript's sharpest edges:
   containing `0x00` must travel through buffers, not strings — exactly where the
   store layer will live.
 - **Float → raw bytes.** The `f64_to_bytes` and `f64_from_bytes` builtins preserve
-  floats as float64, so `5.0` and `5` have distinct encodings.
+  finite floats as float64, so `5.0` and `5` have distinct encodings.
 
 Every divergence, every nondeterminism leak, every missing primitive is a
 candidate EigenScript finding — fixed upstream where it's a real gap, documented

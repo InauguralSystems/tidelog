@@ -12,7 +12,7 @@
 #   bool              -> 7 / simple 20/21 (0xf4/0xf5)
 #   num, int >= 0     -> 0  unsigned integer
 #   num, int < 0      -> 1  negative integer (-1 - arg)
-#   num, float        -> 7  float64 (0xfb + 8 IEEE-754 bytes)
+#   num, finite float -> 7  float64 (0xfb + 8 IEEE-754 bytes)
 #   str               -> 3  text string  (raw UTF-8 bytes)
 #   buffer            -> 2  byte string  (arbitrary bytes, NUL-safe)
 #   list              -> 4  array
