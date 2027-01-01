@@ -52,9 +52,9 @@ where it's a deliberate constraint. `FINDINGS.md` is a primary deliverable.
    - **Crash-injection sweep** (`test/test_crash_sweep.eigs`): truncate at every
      byte offset across seeded op sequences (874 checks); recovery exactly equals
      an independent replay of the surviving record prefix.
-   - **Replay oracle** (`test/replay.sh`): `EIGS_TRACE`/`EIGS_REPLAY` reproduces a
-     run byte-for-byte; the tape's only nondeterministic records are the file
-     reads (deterministic given its durable input).
+   - **Replay oracle** (`test/replay.sh`): after recording a run, the test
+     deletes the store. Strict replay must consume the tape, reproduce the
+     digest byte-for-byte and leave the store absent.
    - **Temporal reads** (`store_open_at` / `store_get_at`): time travel over the
      append-only history — read the store as of any past version.
 4. **Compaction** (`store_compact`): rewrite the log to one PUT per live key,
@@ -77,7 +77,7 @@ where it's a deliberate constraint. `FINDINGS.md` is a primary deliverable.
     test/replay.sh            EIGS_TRACE/EIGS_REPLAY byte-for-byte oracle
     test/run.sh               full suite (honors $EIGS, default ./eigs)
     test/test_run_verdict.sh  self-test: run.sh rejects failing unit rows
-    test/test_replay_verdict.sh self-test: replay.sh rejects crashed/empty runs
+    test/test_replay_verdict.sh self-test for crashes, incomplete runs and ignored tapes
     eigs                      symlink to the EigenScript binary
     FINDINGS.md               language findings surfaced by the port
 

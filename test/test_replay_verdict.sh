@@ -46,10 +46,10 @@ wrapper () { # name body: a fake runtime that wraps the real one
 }
 
 fail=0
-expect () { # plant runtime reason: replay.sh must exit nonzero naming the reason
+expect () { # plant runtime reason [ops] [detail]: require rejection for this reason
   local plant=$1 runtime=$2 reason=$3 out status
-  out=$(EIGS="$runtime" bash "$TMP/tree/test/replay.sh" 12345 80 2>&1); status=$?
-  if [ "$status" -ne 0 ] && printf '%s\n' "$out" | grep -qF -- "replay: FAILED — $reason"; then
+  out=$(EIGS="$runtime" bash "$TMP/tree/test/replay.sh" 12345 "${4:-80}" 2>&1); status=$?
+  if [ "$status" -ne 0 ] && [[ "$out" == *"replay: FAILED — $reason"* && "$out" == *"${5:-}"* ]]; then
     echo "PASS: replay.sh rejects plant $plant"
   else
     echo "FAIL: replay.sh accepted plant $plant (status=$status, wanted: $reason)"
@@ -94,6 +94,22 @@ expect "H (replay diverges)" "$TMP/diverge" "record vs replay output differs"
 # I: replay run alone fails.
 fresh; wrapper replayfail 'if [ -n "${EIGS_REPLAY:-}" ]; then "$REAL" "$@"; exit 3; fi; exec "$REAL" "$@"'
 expect "I (replay run exits nonzero)" "$TMP/replayfail" "replay run exited nonzero"
+
+# A live rerun writes the same bytes and prints the same digest. Even zero
+# operations create an empty log, so check that case as well as a full run.
+fresh; wrapper live 'unset EIGS_REPLAY; exec "$REAL" "$@"'
+expect "L (replay disabled)" "$TMP/live" "replay recreated the store"
+expect "M (replay disabled, empty log)" "$TMP/live" "replay recreated the store" 0
+
+# A valid but unconsumed store write leaves stdout unchanged. Strict replay
+# must diagnose that extra input at end of stream (v0.49.2 tape format).
+fresh; wrapper extra 'if [ -n "${EIGS_REPLAY:-}" ]; then
+  sed "\$s/^E\$/N 0 write_bytes=0\\
+E/" "$EIGS_REPLAY" > "$EIGS_REPLAY.extra" || exit 1
+  export EIGS_REPLAY="$EIGS_REPLAY.extra"
+fi
+exec "$REAL" "$@"'
+expect "N (unread write)" "$TMP/extra" "replay run exited nonzero" 80 "strict replay divergence: unread N 0 write_bytes"
 
 # Control: the unmodified driver on the real runtime must pass.
 fresh

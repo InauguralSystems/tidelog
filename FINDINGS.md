@@ -97,12 +97,13 @@ sweep that truncates at EVERY byte offset across several seeded op sequences
 (874 checks) and asserts recovery equals an independent in-memory replay of the
 surviving record prefix — exact at every possible crash point.
 
-Replay oracle (EIGS_TRACE / EIGS_REPLAY): a recorded run replays byte-for-byte
-across seeds. Unlike liferaft (pure seed → zero `N` tape records), tidelog's tape
-carries `N` records equal to its file reads — the file is legitimately
-nondeterministic *input*, and the tape captures exactly that boundary and nothing
-else. The claim is "deterministic given its durable input," proven by the
-identical replay.
+Replay oracle (EIGS_TRACE / EIGS_REPLAY, #50). The v0.49.2 tape carries
+module sources, arguments, existence checks, file reads and write results.
+The arguments include the store path. A live rerun with the same seed produces
+the same digest, so the test deletes the recorded store and checks that strict
+replay leaves it absent. Even a zero-operation live run creates an empty file.
+The self-test also inserts an extra write result and requires strict replay
+to reject it as unread.
 
 ---
 
